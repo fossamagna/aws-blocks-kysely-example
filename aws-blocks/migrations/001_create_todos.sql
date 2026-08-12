@@ -1,0 +1,6 @@
+CREATE TABLE todos (
+  id TEXT PRIMARY KEY DEFAULT gen_random_uuid(),
+  title TEXT NOT NULL,
+  done BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

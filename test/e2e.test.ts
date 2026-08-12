@@ -1,0 +1,54 @@
+import { test } from 'node:test';
+import assert from 'node:assert';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { setTimeout } from 'node:timers/promises';
+import { installCookieJar, isServerRunning } from '@aws-blocks/blocks/utils';
+import type { api as apiType } from 'aws-blocks';
+
+installCookieJar();
+
+let server: ChildProcess | null = null;
+let api: typeof apiType;
+
+test.before(async () => {
+  if (!await isServerRunning()) {
+    server = spawn('npm', ['run', 'dev'], {
+      cwd: process.cwd(),
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: true,
+      env: { ...process.env, NODE_OPTIONS: '' },
+    });
+    server.unref();
+    await setTimeout(2000);
+  }
+
+  const mod = await import('aws-blocks');
+  api = mod.api;
+
+  // Wait for server to be ready
+  for (let i = 0; i < 30; i++) {
+    try { await api.listTodos(); return; } catch {
+      await setTimeout(1000);
+    }
+  }
+  throw new Error('Server not ready');
+});
+
+test.after(() => {
+  if (server?.pid) {
+    try { process.kill(-server.pid, 'SIGTERM'); } catch {}
+  }
+});
+
+test('addTodo then listTodos then completeTodo', async () => {
+  const created = await api.addTodo('write blog post', 1);
+  assert.strictEqual(created.title, 'write blog post');
+  assert.strictEqual(created.done, false);
+  assert.strictEqual(created.priority, 1);
+
+  const todos = await api.listTodos();
+  assert.ok(todos.some((todo) => todo.id === created.id));
+
+  const completed = await api.completeTodo(created.id);
+  assert.strictEqual(completed.done, true);
+});
